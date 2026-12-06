@@ -1,0 +1,6 @@
+aiogram
+gigachat
+apscheduler
+PyMuPDF
+python-docx
+aiohttp
