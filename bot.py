@@ -1,5 +1,6 @@
 import asyncio, io, json, logging, os, traceback
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import fitz, docx
 from aiohttp import ClientSession
@@ -28,6 +29,10 @@ GIGA_KEY = os.environ.get("GIGA_KEY", "")
 
 DATA_FILE = "plans.json"
 MAX_STAGES = 12
+
+# Часовой пояс пользователя — московский. Сервер живёт в UTC,
+# поэтому все «сейчас», дедлайны и напоминания считаем по Москве.
+MOSCOW = ZoneInfo("Europe/Moscow")
 
 # Папка, где лежит сам bot.py — картинки welcome.png и plan_ready.png
 # ищутся рядом с ним, независимо от того, откуда запущен скрипт
@@ -390,7 +395,7 @@ async def test_remind(m: Message):
     if not p:
         return await m.answer("Сначала собери план через /plan 🧱")
     await bot.send_message(m.chat.id,
-        f"🔔 <b>Тест напоминания</b> ({p['subject']}):\n{overview(p, datetime.now().date())}\n\n"
+        f"🔔 <b>Тест напоминания</b> ({p['subject']}):\n{overview(p, datetime.now(MOSCOW).date())}\n\n"
         f"Если сообщение дошло — доставка работает. Настоящие придут в "
         f"{times_text(p.get('remind_times', []))}. Если время сегодня уже прошло — "
         f"первое напоминание придёт завтра.")
@@ -458,11 +463,11 @@ async def got_task(m: Message, state: FSMContext):
 
 @dp.message(Steps.deadline)
 async def got_deadline(m: Message, state: FSMContext):
-    when = parse_when(m.text, datetime.now().date())
+    when = parse_when(m.text, datetime.now(MOSCOW).date())
     if when is None:
         return await m.answer("Не понял дату 🤔 Формат: ДД.ММ.ГГГГ (например 20.12.2026), "
                               "«через 5 дней» или «завтра»")
-    today = datetime.now().date()
+    today = datetime.now(MOSCOW).date()
     if when <= today:
         return await m.answer("🚫 Эта дата уже прошла или наступила сегодня. "
                               "Дедлайн должен быть <b>в будущем</b> — не раньше завтра.\n"
@@ -576,7 +581,7 @@ async def finish_build(chat_id: int, state: FSMContext, d):
 
 async def propose_date_for(chat_id: int, state: FSMContext, idx: int, stages: list,
                            deadline: str, total: int):
-    today = datetime.now().date()
+    today = datetime.now(MOSCOW).date()
     proposed = propose_one_date(stages, idx, deadline, today)
     if proposed is None:
         await state.update_data(awaiting_date=True)
@@ -637,7 +642,7 @@ async def cb_auto_dates(cq: CallbackQuery, state: FSMContext):
     await cq.answer()
     d = await state.get_data()
     i = d["stage_idx"]
-    today = datetime.now().date()
+    today = datetime.now(MOSCOW).date()
     dates = auto_dates(d["stages"], i, d["deadline"], today)
     if dates is None:
         return await cq.message.answer(
@@ -658,7 +663,7 @@ async def get_date(m: Message, state: FSMContext):
         return await m.answer("Напиши срок текстом: ДД.ММ.ГГГГ, «через N дней», «завтра» 🗓")
     d = await state.get_data()
     i = d["stage_idx"]
-    today = datetime.now().date()
+    today = datetime.now(MOSCOW).date()
 
     when = parse_when(m.text, today)
     if when is None:
@@ -749,7 +754,7 @@ def overview(p, today):
 
 
 async def check_reminders():
-    now = datetime.now()
+    now = datetime.now(MOSCOW)
     hhmm = now.strftime("%H:%M")
     today = now.date()
     is_morning = now.hour < 15
